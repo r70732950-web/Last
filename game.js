@@ -1,7 +1,10 @@
 /* ============================================================================
-   Last Bridge Z - Static Arena Engine, Dense Bullet River, Decimal Gates,
-   Treasure Chests, Neat Zombie Rows & Boss Showdowns
-   Updated File 3 of 3: game.js
+   Last Bridge Z - Exact Engine Mechanics from libil2cpp.so
+   - Cooldown + Per-Step HP Gate System (GateSingle.OnHit / GateMulti.OnHit)
+   - Exact Weapon1..Weapon8 & Upgrade Multiplier Formulas
+   - Level-Win Reset (Resets FireRate/Damage/Weapon, Keeps Revenue)
+   - Strong Enemy Magnet + No-Bypass Breach Penalty
+   Updated File 2 of 2: game.js
    Requires: THREE (r128), data.js, models.js
    ============================================================================ */
 
@@ -92,7 +95,7 @@
   };
 
   /* --------------------------------------------------------------------------
-     THREE.JS CORE STATE (Higher Overhead Angle to See Full Army & Tunnel)
+     THREE.JS CORE STATE
      -------------------------------------------------------------------------- */
   let scene, camera, renderer, env;
   let crowdGroup, worldGroup, fxGroup;
@@ -272,7 +275,7 @@
   }
 
   /* --------------------------------------------------------------------------
-     TIGHT CROWD FORMATION & SOLDIER MANAGEMENT (Up to 64 Visual Soldiers)
+     CROWD FORMATION & SOLDIER MANAGEMENT
      -------------------------------------------------------------------------- */
   function getCrowdRadius() {
     const vis = Math.min(state.squadCount, C.MAX_VISUAL_SOLDIERS);
@@ -383,6 +386,13 @@
     el.bossHpWrap.classList.add("hidden");
   }
 
+  function applyGateConfig(gate) {
+    const cfg = GD.GateConfigHelper.tryGetConfig(gate.gateConfigs, gate.value);
+    gate.coolDown = cfg.coolDown;
+    gate.maxHp = cfg.damageLevel;
+    gate.hp = cfg.damageLevel;
+  }
+
   function spawnEvent(ev, zOverride) {
     const zPos = zOverride !== undefined ? zOverride : ev.z;
 
@@ -390,16 +400,21 @@
       const gate = {
         op: ev.op,
         value: ev.value,
+        maxValue: ev.maxValue !== undefined ? ev.maxValue : (ev.isDecimal ? 2.2 : 40),
         isDecimal: Boolean(ev.isDecimal),
         shootable: Boolean(ev.shootable),
         step: ev.step || 1,
-        hitsPerStep: ev.hitsPerStep || 1,
-        hitAccum: 0,
+        gateConfigs: ev.gateConfigs || null,
+        coolDown: 0.12,
+        timeNextHit: 0,
+        hp: 2.0,
+        maxHp: 2.0,
         width: ev.width || 4.8,
         pairKey: Math.round(ev.z),
         triggered: false,
         mesh: null
       };
+      applyGateConfig(gate);
       gate.mesh = GM.createGateMesh(gate);
       gate.mesh.position.set(ev.x, 0, zPos);
       worldGroup.add(gate.mesh);
@@ -445,7 +460,6 @@
       worldGroup.add(barrel.mesh);
       state.barrels.push(barrel);
     } else if (ev.type === "wave") {
-      // Neat multi-row zombie phalanx marching down the tunnel
       const spec = GD.ENEMY_TYPES[ev.enemyType] || GD.ENEMY_TYPES.walker;
       const count = ev.count || 10;
       const rows = Math.max(1, ev.rows || 2);
@@ -510,7 +524,6 @@
     state.strafeVel = 0;
     crowdGroup.position.set(0, 0, C.PLAYER_Z);
 
-    // Every stage resets in-stage weapons/buffs; permanent upgrades stay!
     state.weaponTier = 1;
     state.inStageRateBonus = 0;
     state.squadCount = 1 + state.bonusStartingSquad;
@@ -520,7 +533,6 @@
     state.marchSpeed = C.BASE_MARCH_SPEED;
     syncSoldiersVisual();
 
-    // Load current level & pre-spawn opening objects in the static tunnel
     const stage = GD.buildStageEvents(Save.data.level);
     state.totalDistance = stage.totalDistance;
     state.pendingEvents = stage.events.slice();
@@ -609,24 +621,25 @@
   }
 
   /* --------------------------------------------------------------------------
-     DENSE WHITE BULLET RIVER SHOOTING (Hose-like Stream Bending with Drag!)
+     SHOOTING & COMBAT (Exact Weapon1..8 + Cooldown-Based Gate Hits)
      -------------------------------------------------------------------------- */
   function updateShooting(dt) {
     if (state.squadCount <= 0 || state.soldiers.length === 0) return;
 
     const w = getCurrentWeapon();
-    const permRate = GD.Upgrades.getFireRateValue(Save.data.fireRateLvl);
+    const fireRateMul = GD.Upgrades.getFireRateMul(Save.data.fireRateLvl, state.isEndless);
+    const dmgMul = GD.Upgrades.getDamageMul(Save.data.damageLvl, state.isEndless);
     const rateBonusMult = 1 + state.inStageRateBonus / 100;
-    const shotsPerSec = permRate * w.rateMult * rateBonusMult;
+
+    const shotsPerSec = w.fireRate * fireRateMul * rateBonusMult;
     const interval = 1 / Math.max(0.8, shotsPerSec);
 
     state.fireCooldown -= dt;
     if (state.fireCooldown > 0) return;
     state.fireCooldown = interval;
 
-    // Dense visible bullet streams scaling smoothly with army size
     const maxShooters = Math.min(state.soldiers.length, 14);
-    const dmgPerSoldier = GD.Upgrades.getDamageValue(Save.data.damageLvl) * w.damageMult;
+    const dmgPerSoldier = w.damageMult * dmgMul;
     const totalVolleyDmg = dmgPerSoldier * state.squadCount;
     const dmgPerBullet = totalVolleyDmg / (maxShooters * w.pellets);
 
@@ -655,6 +668,7 @@
           vx: Math.sin(spreadAngle) * w.bulletSpeed,
           vz: -Math.cos(spreadAngle) * w.bulletSpeed,
           damage: dmgPerBullet,
+          gateDamage: dmgPerBullet * (w.gateHitMul || 1.0),
           pierceLeft: w.pierce,
           splash: w.splash,
           color: w.bulletColor,
@@ -664,6 +678,43 @@
     }
 
     SFX.shoot(state.weaponTier);
+  }
+
+  // Exact GateSingle.OnHit / GateMulti.OnHit logic from libil2cpp.so:
+  // 1) Ignore if Time.time < _timeNextHit
+  // 2) Ignore if value >= maxValue
+  // 3) _hp -= damage; only when _hp <= 0 -> step value, ApplyConfigByValue, set _timeNextHit = time + _coolDown
+  function hitGate(gate, damage) {
+    if (state.time < gate.timeNextHit) return;
+    if (gate.value >= gate.maxValue) return;
+
+    gate.hp -= damage;
+    gate.mesh.userData.bounce = 0.14;
+
+    if (gate.hp <= 0) {
+      const prevVal = gate.value;
+      if (gate.isDecimal) {
+        gate.value = Math.min(gate.maxValue, Number((gate.value + gate.step).toFixed(2)));
+        if (prevVal < 1.0 && gate.value >= 1.0) {
+          SFX.gateGood();
+          spawnBurst(gate.mesh.position, 0xfacc15, 10, 6);
+        } else {
+          SFX.hit();
+        }
+      } else {
+        gate.value = Math.min(gate.maxValue, gate.value + gate.step);
+        if (prevVal < 0 && gate.value >= 0) {
+          SFX.gateGood();
+          spawnBurst(gate.mesh.position, 0x4ade80, 10, 6);
+        } else {
+          SFX.hit();
+        }
+      }
+
+      applyGateConfig(gate);
+      gate.timeNextHit = state.time + gate.coolDown;
+      GM.updateGateVisual(gate);
+    }
   }
 
   function updateBullets(dt) {
@@ -676,39 +727,14 @@
       const bx = b.mesh.position.x;
       const bz = b.mesh.position.z;
 
-      // 1) Shootable Gates (Red -> Green or Red -> Gold X1.00+)
+      // 1) Shootable Gates (Exact Cooldown + Per-Step HP)
       if (!remove) {
         for (let g = 0; g < state.gates.length; g++) {
           const gate = state.gates[g];
           if (gate.triggered || !gate.shootable) continue;
           const gz = gate.mesh.position.z;
           if (Math.abs(bz - gz) < 0.8 && Math.abs(bx - gate.mesh.position.x) < gate.width * 0.5) {
-            gate.hitAccum += 1;
-            gate.mesh.userData.bounce = 0.16;
-            if (gate.hitAccum >= gate.hitsPerStep) {
-              gate.hitAccum = 0;
-              const prevVal = gate.value;
-              if (gate.isDecimal) {
-                gate.value = Math.min(5.0, Number((gate.value + gate.step).toFixed(2)));
-                // Celebratory chime when flipping Red -> Gold!
-                if (prevVal < 1.0 && gate.value >= 1.0) {
-                  SFX.gateGood();
-                  spawnBurst(gate.mesh.position, 0xfacc15, 10, 6);
-                } else {
-                  SFX.hit();
-                }
-              } else {
-                gate.value = Math.min(999, gate.value + gate.step);
-                // Celebratory chime when flipping Red -> Green!
-                if (prevVal < 0 && gate.value >= 0) {
-                  SFX.gateGood();
-                  spawnBurst(gate.mesh.position, 0x4ade80, 10, 6);
-                } else {
-                  SFX.hit();
-                }
-              }
-              GM.updateGateVisual(gate);
-            }
+            hitGate(gate, b.gateDamage);
             remove = true;
             break;
           }
@@ -902,7 +928,7 @@
 
       state.runKills++;
       const revMult = GD.Upgrades.getRevenueMultiplier(Save.data.revenueLvl);
-      const earned = Math.max(1, Math.round(en.spec.reward * revMult * (1 + (Save.data.level - 1) * 0.14)));
+      const earned = Math.max(1, Math.round(en.spec.reward * revMult * (1 + (Save.data.level - 1) * 0.18)));
       state.runCoins += earned;
 
       spawnBurst(pos, en.spec.skinColor, en.isBoss ? 30 : 7, en.isBoss ? 10 : 5);
@@ -935,7 +961,7 @@
   }
 
   /* --------------------------------------------------------------------------
-     WORLD ENTITIES UPDATE (Everything Marches Toward Stationary Player!)
+     WORLD ENTITIES UPDATE (Strong Magnet + No-Bypass Enforcement)
      -------------------------------------------------------------------------- */
   function updateWorldEntities(dt) {
     const speed = state.marchSpeed;
@@ -1056,7 +1082,7 @@
       }
     }
 
-    // 5. Enemies & Bosses
+    // 5. Enemies & Bosses (Strong Magnet + No-Bypass Rule!)
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const en = state.enemies[i];
       const pos = en.mesh.position;
@@ -1077,19 +1103,21 @@
 
       pos.z += advance * dt;
 
-      // Steer zombies toward your squad as they get close
-      if (pos.z > -20 && pos.z < pz + 1.2) {
+      // Magnet pull toward player squad (from EnemyCrowdManager.magnetRadius / magnetWeight)
+      const distZ = pz - pos.z;
+      if (distZ < C.MAGNET_RADIUS && distZ > -1.5) {
         const dx = state.playerX - pos.x;
-        const steer = en.isBoss ? 1.8 : 2.5;
+        const steer = en.isBoss ? 2.6 : C.MAGNET_WEIGHT;
         pos.x += Math.sign(dx) * Math.min(Math.abs(dx), steer * dt);
         pos.x = Math.max(-C.LANE_LIMIT_X, Math.min(C.LANE_LIMIT_X, pos.x));
       }
 
       GM.animateEnemy(en.mesh, state.time, dt, en.phase);
 
+      // Direct melee collision with player crowd
       const dx = pos.x - state.playerX;
       const dz = pos.z - pz;
-      const hitDist = crowdR + (en.isBoss ? 1.15 : 0.42);
+      const hitDist = crowdR + (en.isBoss ? 1.15 : 0.48);
       if (dx * dx + dz * dz < hitDist * hitDist) {
         if (en.isBoss) {
           en.attackCd -= dt;
@@ -1111,9 +1139,15 @@
         }
       }
 
-      if (pos.z > C.DESPAWN_Z) {
+      // NO-BYPASS RULE: No enemy can slip past the defense line without hurting the squad!
+      if (!en.isBoss && pos.z > pz + 1.65) {
         worldGroup.remove(en.mesh);
         state.enemies.splice(i, 1);
+        spawnBurst(new THREE.Vector3(state.playerX, 0.8, pz), 0xef4444, 8, 5);
+        SFX.gateBad();
+        state.shake = Math.max(state.shake, 0.18);
+        changeSquad(-1, new THREE.Vector3(state.playerX, 1.8, pz));
+        continue;
       }
     }
 
@@ -1155,7 +1189,6 @@
   function triggerGate(gate) {
     gate.triggered = true;
 
-    // Disable paired sibling gate on the other lane at the same Z
     for (let i = 0; i < state.gates.length; i++) {
       const other = state.gates[i];
       if (other !== gate && other.pairKey === gate.pairKey) {
@@ -1206,7 +1239,7 @@
   }
 
   /* --------------------------------------------------------------------------
-     VICTORY, DEFEAT & REVIVE
+     VICTORY, DEFEAT & REVIVE (Exact UpgradeData.OnLevelWin Reset!)
      -------------------------------------------------------------------------- */
   function triggerVictory() {
     if (state.mode !== "playing") return;
@@ -1214,7 +1247,7 @@
     SFX.win();
 
     const revMult = GD.Upgrades.getRevenueMultiplier(Save.data.revenueLvl);
-    const stageClearBonus = Math.round((120 + Save.data.level * 60) * revMult);
+    const stageClearBonus = Math.round((130 + Save.data.level * 70) * revMult);
     state.pendingWinCoins = state.runCoins + stageClearBonus;
     state.pendingWinGems = 2 + (Save.data.level % 3 === 0 ? 1 : 0);
 
@@ -1321,7 +1354,6 @@
       state.strafeVel = dt > 0.0001 ? (state.playerX - prevX) / dt : 0;
       crowdGroup.position.x = state.playerX;
 
-      // Advance wave clock (Arena stays fixed, oncoming waves march forward!)
       state.distance += state.marchSpeed * dt;
 
       if (state.isEndless) {
@@ -1348,7 +1380,6 @@
       }
     }
 
-    // Smooth soldier positioning & side-step animation
     for (let i = 0; i < state.soldiers.length; i++) {
       const s = state.soldiers[i];
       s.mesh.position.x += (s.targetOffsetX - s.mesh.position.x) * Math.min(1, dt * 10);
@@ -1356,7 +1387,6 @@
       GM.animateSoldier(s.mesh, state.time, state.strafeVel, dt, s.phase);
     }
 
-    // Smooth camera follow + screen shake
     const camTargetX = state.playerX * 0.22;
     camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 6);
     camera.position.y = baseCameraPos.y;
@@ -1393,7 +1423,7 @@
     const w = getCurrentWeapon();
     el.squadValue.textContent = state.squadCount;
     el.weaponName.textContent = `Lv.${w.tier} ${w.name}`;
-    const baseDps = GD.Upgrades.computeDPS(Save.data, state.squadCount, state.weaponTier);
+    const baseDps = GD.Upgrades.computeDPS(Save.data, state.squadCount, state.weaponTier, state.isEndless);
     const totalDps = Math.round(baseDps * (1 + state.inStageRateBonus / 100));
     el.dpsValue.textContent = GD.formatNum(totalDps);
   }
@@ -1409,25 +1439,29 @@
 
   function updateUpgradeCards() {
     const d = Save.data;
-    const cFR = GD.Upgrades.getFireRateCost(d.fireRateLvl);
-    const cDM = GD.Upgrades.getDamageCost(d.damageLvl);
+    const cFR = GD.Upgrades.getFireRateCost(d.fireRateLvl, d.level);
+    const cDM = GD.Upgrades.getDamageCost(d.damageLvl, d.level);
     const cRV = GD.Upgrades.getRevenueCost(d.revenueLvl);
 
-    el.lvlFireRate.textContent = `Lv.${d.fireRateLvl}`;
-    el.costFireRate.textContent = GD.formatNum(cFR);
+    const maxFR = d.fireRateLvl >= C.UPGRADE_LEVEL_MAX;
+    const maxDM = d.damageLvl >= C.UPGRADE_LEVEL_MAX;
+    const maxRV = d.revenueLvl >= C.UPGRADE_LEVEL_MAX;
+
+    el.lvlFireRate.textContent = maxFR ? "MAX" : `Lv.${d.fireRateLvl}`;
+    el.costFireRate.textContent = maxFR ? "MAX" : GD.formatNum(cFR);
     renderSegments(el.segFireRate, d.fireRateLvl);
-    el.btnUpgFireRate.classList.toggle("cant-afford", d.coins < cFR);
+    el.btnUpgFireRate.classList.toggle("cant-afford", maxFR || d.coins < cFR);
 
-    el.lvlDamage.textContent = `Lv.${d.damageLvl}`;
-    el.costDamage.textContent = GD.formatNum(cDM);
+    el.lvlDamage.textContent = maxDM ? "MAX" : `Lv.${d.damageLvl}`;
+    el.costDamage.textContent = maxDM ? "MAX" : GD.formatNum(cDM);
     renderSegments(el.segDamage, d.damageLvl);
-    el.btnUpgDamage.classList.toggle("cant-afford", d.coins < cDM);
+    el.btnUpgDamage.classList.toggle("cant-afford", maxDM || d.coins < cDM);
 
-    el.lvlRevenue.textContent = `Lv.${d.revenueLvl}`;
+    el.lvlRevenue.textContent = maxRV ? "MAX" : `Lv.${d.revenueLvl}`;
     el.valRevenue.textContent = `x${GD.Upgrades.getRevenueMultiplier(d.revenueLvl).toFixed(1)}`;
-    el.costRevenue.textContent = GD.formatNum(cRV);
+    el.costRevenue.textContent = maxRV ? "MAX" : GD.formatNum(cRV);
     renderSegments(el.segRevenue, d.revenueLvl);
-    el.btnUpgRevenue.classList.toggle("cant-afford", d.coins < cRV);
+    el.btnUpgRevenue.classList.toggle("cant-afford", maxRV || d.coins < cRV);
   }
 
   function updateAllUI() {
@@ -1525,7 +1559,7 @@
       card.innerHTML = `
         <div class="shop-item-icon" style="background:${accentHex}">${w.icon}</div>
         <div class="shop-item-name">Lv.${w.tier} ${w.name}</div>
-        <div class="shop-item-meta">DMG x${w.damageMult} • ${extra}</div>
+        <div class="shop-item-meta">DMG ${w.damageMult} • ${extra}</div>
       `;
       el.shopWeaponsGrid.appendChild(card);
     });
@@ -1577,9 +1611,10 @@
       if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") input.keys.right = false;
     });
 
-    // 3 Permanent Cash Upgrades
+    // 3 Upgrades (FireRate & Damage scale with current Level; Revenue is permanent)
     el.btnUpgFireRate.addEventListener("click", () => {
-      const cost = GD.Upgrades.getFireRateCost(Save.data.fireRateLvl);
+      if (Save.data.fireRateLvl >= C.UPGRADE_LEVEL_MAX) return showToast("Max Level Reached");
+      const cost = GD.Upgrades.getFireRateCost(Save.data.fireRateLvl, Save.data.level);
       if (Save.data.coins < cost) return showToast("Need more Coins $");
       Save.data.coins -= cost;
       Save.data.fireRateLvl++;
@@ -1590,7 +1625,8 @@
     });
 
     el.btnUpgDamage.addEventListener("click", () => {
-      const cost = GD.Upgrades.getDamageCost(Save.data.damageLvl);
+      if (Save.data.damageLvl >= C.UPGRADE_LEVEL_MAX) return showToast("Max Level Reached");
+      const cost = GD.Upgrades.getDamageCost(Save.data.damageLvl, Save.data.level);
       if (Save.data.coins < cost) return showToast("Need more Coins $");
       Save.data.coins -= cost;
       Save.data.damageLvl++;
@@ -1601,6 +1637,7 @@
     });
 
     el.btnUpgRevenue.addEventListener("click", () => {
+      if (Save.data.revenueLvl >= C.UPGRADE_LEVEL_MAX) return showToast("Max Level Reached");
       const cost = GD.Upgrades.getRevenueCost(Save.data.revenueLvl);
       if (Save.data.coins < cost) return showToast("Need more Coins $");
       Save.data.coins -= cost;
@@ -1652,6 +1689,8 @@
 
     el.btnWinNext.addEventListener("click", () => {
       Save.data.level++;
+      // Exact UpgradeData.OnLevelWin(): Reset FireRate & Damage to Lv.1, keep Revenue!
+      Save.onLevelWinReset();
       if ((Save.data.level - 1) % 3 === 0) {
         const themeIdx = Math.floor((Save.data.level - 1) / 3) % GD.THEMES.length;
         Save.data.themeId = GD.THEMES[themeIdx].id;
