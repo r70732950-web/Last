@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e88e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Last Bridge Z - 3D Crowd Shooter</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 3D WebGL Render Canvas -->
+    <div id="game-canvas-container"></div>
+
+    <!-- Floating 2D Popups (+1, Coins, Crit, Weapon Up) -->
+    <div id="floating-layer"></div>
+
+    <!-- TOP HUD -->
+    <header id="top-hud">
+      <div class="hud-left">
+        <button id="btn-settings" class="icon-btn blue-btn" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.61.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.09.48 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+        </button>
+        <button id="btn-shop" class="icon-btn blue-btn" aria-label="Shop">
+          <svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7.16 14.26l.03-.12.9-1.64h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 3.5H5.21l-.94-2H1v2h2l3.6 7.59-1.35 2.44A2 2 0 0 0 7 16.5h12v-2H7.42c-.14 0-.25-.11-.26-.24z"/></svg>
+        </button>
+      </div>
+
+      <div class="hud-center">
+        <div id="level-badge" class="pill-badge">Level 1</div>
+        <div id="level-progress-wrap" class="progress-wrap hidden">
+          <div id="level-progress-fill"></div>
+          <span id="level-progress-boss-icon">💀</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="currency-pill coin-pill">
+          <span id="coin-value">0</span>
+          <span class="coin-icon">$</span>
+        </div>
+        <div class="currency-pill gem-pill">
+          <span id="gem-value">5</span>
+          <span class="gem-icon">◆</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- LEFT LIVE STATS (DPS, Squad, Weapon) -->
+    <div id="stats-hud">
+      <div class="stat-chip dps-chip">
+        <span class="stat-tag">DPS</span>
+        <span id="dps-value">14</span>
+      </div>
+      <div class="stat-chip squad-chip">
+        <span class="stat-emoji">👮</span>
+        <span id="squad-value">1</span>
+      </div>
+      <div class="stat-chip weapon-chip">
+        <span class="stat-emoji">🔫</span>
+        <span id="weapon-name">Lv.1 Pistol</span>
+      </div>
+    </div>
+
+    <!-- PAUSE BUTTON (Visible while playing) -->
+    <button id="btn-pause" class="icon-btn dark-btn hidden" aria-label="Pause">
+      <svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+    </button>
+
+    <!-- BOSS WARNING & BOSS HP BAR -->
+    <div id="boss-warning" class="hidden">
+      <div class="boss-warn-text">⚠️ BOSS INCOMING ⚠️</div>
+    </div>
+    <div id="boss-hp-wrap" class="hidden">
+      <div id="boss-name">BOSS ZOMBIE</div>
+      <div class="boss-bar-bg">
+        <div id="boss-hp-fill"></div>
+        <span id="boss-hp-text">1000 / 1000</span>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDE LOBBY BUTTONS -->
+    <aside id="side-actions">
+      <button id="btn-endless" class="side-btn purple-side">
+        <span class="side-icon">∞</span>
+        <span class="side-label">ENDLESS</span>
+        <span id="endless-best-tag" class="side-sub">Best: 0</span>
+      </button>
+
+      <button id="btn-theme-cycle" class="side-btn orange-side">
+        <span class="side-icon">🔥</span>
+        <span id="theme-short-label" class="side-label">BRIDGE</span>
+      </button>
+
+      <button id="btn-bonus-soldier" class="side-btn green-side">
+        <span class="side-badge">◆ 1</span>
+        <span class="side-icon">👮</span>
+        <span class="side-label">+1 SQUAD</span>
+      </button>
+    </aside>
+
+    <!-- LOBBY / START OVERLAY -->
+    <section id="start-overlay">
+      <div id="tap-zone">
+        <div class="tap-prompt">
+          <div class="tap-title">Tap to Start</div>
+          <div class="drag-hint">◀ Drag Left / Right ▶</div>
+        </div>
+      </div>
+
+      <!-- 3 PERMANENT CASH UPGRADE CARDS -->
+      <div id="upgrade-bar">
+        <button id="btn-upg-firerate" class="upg-card card-blue">
+          <div class="upg-title">FIRE RATE</div>
+          <div class="upg-art">⚡🔫</div>
+          <div id="lvl-firerate" class="upg-lvl">Lv.1</div>
+          <div id="seg-firerate" class="upg-segs"></div>
+          <div class="upg-cta">
+            <span class="cta-word">Upgrade</span>
+            <span class="cta-price"><i class="mini-coin">$</i><b id="cost-firerate">50</b></span>
+          </div>
+        </button>
+
+        <button id="btn-upg-damage" class="upg-card card-red">
+          <div class="upg-title">DAMAGE</div>
+          <div class="upg-art">💥🎯</div>
+          <div id="lvl-damage" class="upg-lvl">Lv.1</div>
+          <div id="seg-damage" class="upg-segs"></div>
+          <div class="upg-cta">
+            <span class="cta-word">Upgrade</span>
+            <span class="cta-price"><i class="mini-coin">$</i><b id="cost-damage">60</b></span>
+          </div>
+        </button>
+
+        <button id="btn-upg-revenue" class="upg-card card-gold">
+          <div class="upg-title">REVENUE</div>
+          <div class="upg-art">💰<span id="val-revenue" class="rev-mult">x1.0</span></div>
+          <div id="lvl-revenue" class="upg-lvl">Lv.1</div>
+          <div id="seg-revenue" class="upg-segs"></div>
+          <div class="upg-cta">
+            <span class="cta-word">Upgrade</span>
+            <span class="cta-price"><i class="mini-coin">$</i><b id="cost-revenue">75</b></span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- MODAL: LEVEL WIN -->
+    <div id="modal-win" class="modal-backdrop hidden">
+      <div class="modal-card win-card">
+        <div class="modal-ribbon win-ribbon">YOU WIN!</div>
+        <div class="modal-stars">★★★</div>
+        <div id="win-subtitle" class="modal-sub">Level 1 Completed</div>
+        <div class="reward-row">
+          <div class="reward-box">
+            <span class="reward-ico coin-icon">$</span>
+            <span id="win-coins">+250</span>
+          </div>
+          <div class="reward-box">
+            <span class="reward-ico gem-icon">◆</span>
+            <span id="win-gems">+2</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-win-x2" class="action-btn gold-action">x2 BONUS COINS</button>
+          <button id="btn-win-next" class="action-btn green-action">NEXT LEVEL ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: LEVEL LOSE / ENDLESS OVER -->
+    <div id="modal-lose" class="modal-backdrop hidden">
+      <div class="modal-card lose-card">
+        <div id="lose-ribbon-text" class="modal-ribbon lose-ribbon">DEFEATED</div>
+        <div id="lose-subtitle" class="modal-sub">Reached 45% of Level 1</div>
+        <div class="reward-row">
+          <div class="reward-box">
+            <span class="reward-ico coin-icon">$</span>
+            <span id="lose-coins">+80</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-lose-revive" class="action-btn purple-action">REVIVE (◆ 2)</button>
+          <button id="btn-lose-retry" class="action-btn blue-action">TRY AGAIN ↻</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: PAUSE -->
+    <div id="modal-pause" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-ribbon blue-ribbon">PAUSED</div>
+        <div class="modal-actions">
+          <button id="btn-resume" class="action-btn green-action">CONTINUE ▶</button>
+          <button id="btn-restart" class="action-btn orange-action">REPLAY ↻</button>
+          <button id="btn-home" class="action-btn red-action">HOME</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: SETTINGS -->
+    <div id="modal-settings" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-ribbon blue-ribbon">SETTINGS</div>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>🔊 Sound Effects</span>
+            <input type="checkbox" id="toggle-sound" checked />
+          </label>
+          <label class="setting-row">
+            <span>📳 Vibration</span>
+            <input type="checkbox" id="toggle-vibe" checked />
+          </label>
+          <label class="setting-row">
+            <span>✨ High Graphics</span>
+            <input type="checkbox" id="toggle-hq" checked />
+          </label>
+          <div class="setting-row col-row">
+            <span>🌍 Road Theme</span>
+            <div id="theme-picker" class="theme-pills"></div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-reset-save" class="action-btn red-action small-action">RESET PROGRESS</button>
+          <button id="btn-close-settings" class="action-btn green-action">DONE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: SHOP (SKINS & WEAPONS INFO) -->
+    <div id="modal-shop" class="modal-backdrop hidden">
+      <div class="modal-card shop-card">
+        <div class="modal-ribbon gold-ribbon">ARMORY & SKINS</div>
+        <div class="shop-tabs">
+          <button class="shop-tab active" data-tab="skins">SOLDIER SKINS</button>
+          <button class="shop-tab" data-tab="weapons">8 WEAPONS</button>
+        </div>
+        <div id="shop-skins-grid" class="shop-grid"></div>
+        <div id="shop-weapons-grid" class="shop-grid hidden"></div>
+        <div class="modal-actions">
+          <button id="btn-close-shop" class="action-btn blue-action">CLOSE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST MESSAGE -->
+    <div id="toast-msg" class="hidden"></div>
+  </div>
+
+  <!-- Three.js Global Build (Works offline & in Android WebView) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="data.js"></script>
+  <script src="models.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
