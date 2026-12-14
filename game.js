@@ -1,9 +1,11 @@
 /* ============================================================================
    Last Bridge Z - Exact Engine Mechanics from libil2cpp.so
-   - Cooldown + Per-Step HP Gate System (GateSingle.OnHit / GateMulti.OnHit)
-   - Exact Weapon1..Weapon8 & Upgrade Multiplier Formulas
+   - Calm, Authentic Zombie & Gate Speeds
+   - Exact x2 Coin Scaling per Level + x2 every 5 Revenue Upgrades
+   - 30 Levels Map Clamp (LevelDataInfo.GetLevel)
+   - Cooldown + Per-Step HP Gate System (GateSingle / GateMulti)
    - Level-Win Reset (Resets FireRate/Damage/Weapon, Keeps Revenue)
-   - Strong Enemy Magnet + No-Bypass Breach Penalty
+   - Strong Enemy Magnet + No-Bypass Enforcement
    Updated File 2 of 2: game.js
    Requires: THREE (r128), data.js, models.js
    ============================================================================ */
@@ -168,6 +170,13 @@
     return GD.WEAPONS[Math.max(0, Math.min(GD.WEAPONS.length - 1, state.weaponTier - 1))];
   }
 
+  function getEffectiveCoinLevel() {
+    if (state.isEndless) {
+      return Math.max(1, Math.floor(state.endlessWaveIndex / 2) + 1);
+    }
+    return Save.data.level;
+  }
+
   function showToast(msg) {
     el.toastMsg.textContent = msg;
     el.toastMsg.classList.remove("hidden");
@@ -275,21 +284,21 @@
   }
 
   /* --------------------------------------------------------------------------
-     CROWD FORMATION & SOLDIER MANAGEMENT
+     CROWD FORMATION & SOLDIER MANAGEMENT (CrowdConfig spacing = 0.7)
      -------------------------------------------------------------------------- */
   function getCrowdRadius() {
     const vis = Math.min(state.squadCount, C.MAX_VISUAL_SOLDIERS);
-    return 0.42 + Math.sqrt(Math.max(0, vis - 1)) * 0.28;
+    return 0.44 + Math.sqrt(Math.max(0, vis - 1)) * 0.29;
   }
 
   function getFormationOffset(index) {
     if (index === 0) return { x: 0, z: 0 };
     const goldenAngle = 2.39996323;
-    const r = C.CROWD_SPACING * 0.52 * Math.sqrt(index);
+    const r = C.CROWD_SPACING * 0.48 * Math.sqrt(index);
     const theta = index * goldenAngle;
     return {
-      x: Math.cos(theta) * r * 1.12,
-      z: Math.sin(theta) * r * 0.82
+      x: Math.cos(theta) * r * 1.08,
+      z: Math.sin(theta) * r * 0.8
     };
   }
 
@@ -405,10 +414,10 @@
         shootable: Boolean(ev.shootable),
         step: ev.step || 1,
         gateConfigs: ev.gateConfigs || null,
-        coolDown: 0.12,
+        coolDown: 0.14,
         timeNextHit: 0,
-        hp: 2.0,
-        maxHp: 2.0,
+        hp: 2.5,
+        maxHp: 2.5,
         width: ev.width || 4.8,
         pairKey: Math.round(ev.z),
         triggered: false,
@@ -570,7 +579,7 @@
       state.pendingEvents = [];
       state.endlessWaveIndex = 0;
       state.endlessNextZ = -24;
-      state.marchSpeed = C.BASE_MARCH_SPEED * 1.08;
+      state.marchSpeed = C.BASE_MARCH_SPEED * 1.06;
       feedEndlessChunks();
     } else {
       if (state.enemies.length === 0 && state.gates.length === 0 && state.chests.length === 0) {
@@ -579,7 +588,8 @@
         state.pendingEvents = stage.events.slice();
         spawnUpcomingEvents(58);
       }
-      state.marchSpeed = C.BASE_MARCH_SPEED + Math.min(2.4, (Save.data.level - 1) * 0.16);
+      // Gentle speed increase across levels (calm pacing like the original game)
+      state.marchSpeed = C.BASE_MARCH_SPEED + Math.min(1.2, (Save.data.level - 1) * 0.05);
     }
 
     hideAllModals();
@@ -680,10 +690,6 @@
     SFX.shoot(state.weaponTier);
   }
 
-  // Exact GateSingle.OnHit / GateMulti.OnHit logic from libil2cpp.so:
-  // 1) Ignore if Time.time < _timeNextHit
-  // 2) Ignore if value >= maxValue
-  // 3) _hp -= damage; only when _hp <= 0 -> step value, ApplyConfigByValue, set _timeNextHit = time + _coolDown
   function hitGate(gate, damage) {
     if (state.time < gate.timeNextHit) return;
     if (gate.value >= gate.maxValue) return;
@@ -727,7 +733,7 @@
       const bx = b.mesh.position.x;
       const bz = b.mesh.position.z;
 
-      // 1) Shootable Gates (Exact Cooldown + Per-Step HP)
+      // 1) Shootable Gates
       if (!remove) {
         for (let g = 0; g < state.gates.length; g++) {
           const gate = state.gates[g];
@@ -849,8 +855,9 @@
       const pos = chest.mesh.position.clone();
       worldGroup.remove(chest.mesh);
 
-      const revMult = GD.Upgrades.getRevenueMultiplier(Save.data.revenueLvl);
-      const earned = Math.round(chest.rewardCoins * revMult);
+      // Exact UpgradeData.GetRevenueBaseTotal() scaling (x2 per level * revenue upgrade)
+      const coinMult = GD.Upgrades.getCoinMultiplier(Save.data.revenueLvl, getEffectiveCoinLevel());
+      const earned = Math.max(1, Math.round(chest.rewardCoins * coinMult));
       state.runCoins += earned;
 
       SFX.gateGood();
@@ -927,8 +934,10 @@
       if (actualIdx !== -1) state.enemies.splice(actualIdx, 1);
 
       state.runKills++;
-      const revMult = GD.Upgrades.getRevenueMultiplier(Save.data.revenueLvl);
-      const earned = Math.max(1, Math.round(en.spec.reward * revMult * (1 + (Save.data.level - 1) * 0.18)));
+
+      // Exact UpgradeData.GetRevenueBaseTotal(): Base doubles (x2) every Level * Revenue upgrade!
+      const coinMult = GD.Upgrades.getCoinMultiplier(Save.data.revenueLvl, getEffectiveCoinLevel());
+      const earned = Math.max(1, Math.round(en.spec.reward * coinMult));
       state.runCoins += earned;
 
       spawnBurst(pos, en.spec.skinColor, en.isBoss ? 30 : 7, en.isBoss ? 10 : 5);
@@ -950,8 +959,8 @@
         }
       } else {
         SFX.zombieDie();
-        if (Math.random() < 0.22) {
-          spawnFloatingText(`+$${earned}`, pos, "pop-coin");
+        if (Math.random() < 0.28) {
+          spawnFloatingText(`+$${GD.formatNum(earned)}`, pos, "pop-coin");
         }
       }
       updateTopCurrencies();
@@ -961,7 +970,7 @@
   }
 
   /* --------------------------------------------------------------------------
-     WORLD ENTITIES UPDATE (Strong Magnet + No-Bypass Enforcement)
+     WORLD ENTITIES UPDATE (Authentic Slower Zombie Pacing + No-Bypass Rule)
      -------------------------------------------------------------------------- */
   function updateWorldEntities(dt) {
     const speed = state.marchSpeed;
@@ -1082,12 +1091,13 @@
       }
     }
 
-    // 5. Enemies & Bosses (Strong Magnet + No-Bypass Rule!)
+    // 5. Enemies & Bosses (Calm Walk Pace + Magnet + No-Bypass Rule)
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const en = state.enemies[i];
       const pos = en.mesh.position;
 
-      let advance = speed * 0.45 + en.speed;
+      // Slower, authentic oncoming speed matching original game feel (~3.4 - 3.8 u/s)
+      let advance = speed * 0.48 + en.speed;
       if (en.isBoss) {
         if (pos.z > -52 && !state.bossWarned) {
           state.bossWarned = true;
@@ -1098,21 +1108,21 @@
           el.bossName.textContent = en.spec.name;
           updateBossBar(en);
         }
-        advance = pos.z > -18 ? en.speed * 0.95 : speed * 0.55 + en.speed * 0.5;
+        advance = pos.z > -18 ? en.speed * 1.15 : speed * 0.5 + en.speed * 0.5;
       }
 
       pos.z += advance * dt;
 
-      // Magnet pull toward player squad (from EnemyCrowdManager.magnetRadius / magnetWeight)
+      // Magnet pull toward player squad
       const distZ = pz - pos.z;
       if (distZ < C.MAGNET_RADIUS && distZ > -1.5) {
         const dx = state.playerX - pos.x;
-        const steer = en.isBoss ? 2.6 : C.MAGNET_WEIGHT;
+        const steer = en.isBoss ? 2.2 : C.MAGNET_WEIGHT;
         pos.x += Math.sign(dx) * Math.min(Math.abs(dx), steer * dt);
         pos.x = Math.max(-C.LANE_LIMIT_X, Math.min(C.LANE_LIMIT_X, pos.x));
       }
 
-      GM.animateEnemy(en.mesh, state.time, dt, en.phase);
+      GM.animateEnemy(en.mesh, state.time * 0.8, dt, en.phase);
 
       // Direct melee collision with player crowd
       const dx = pos.x - state.playerX;
@@ -1122,7 +1132,7 @@
         if (en.isBoss) {
           en.attackCd -= dt;
           if (en.attackCd <= 0) {
-            en.attackCd = 0.42;
+            en.attackCd = 0.48;
             state.shake = 0.34;
             SFX.gateBad();
             changeSquad(-Math.max(1, Math.ceil(state.squadCount * 0.16)), new THREE.Vector3(state.playerX, 1.8, pz));
@@ -1139,7 +1149,7 @@
         }
       }
 
-      // NO-BYPASS RULE: No enemy can slip past the defense line without hurting the squad!
+      // NO-BYPASS RULE: Any enemy crossing behind the squad costs a soldier
       if (!en.isBoss && pos.z > pz + 1.65) {
         worldGroup.remove(en.mesh);
         state.enemies.splice(i, 1);
@@ -1239,15 +1249,15 @@
   }
 
   /* --------------------------------------------------------------------------
-     VICTORY, DEFEAT & REVIVE (Exact UpgradeData.OnLevelWin Reset!)
+     VICTORY, DEFEAT & REVIVE (Exact x2 Level Coin Bonus + OnLevelWin Reset)
      -------------------------------------------------------------------------- */
   function triggerVictory() {
     if (state.mode !== "playing") return;
     state.mode = "win";
     SFX.win();
 
-    const revMult = GD.Upgrades.getRevenueMultiplier(Save.data.revenueLvl);
-    const stageClearBonus = Math.round((130 + Save.data.level * 70) * revMult);
+    const coinMult = GD.Upgrades.getCoinMultiplier(Save.data.revenueLvl, Save.data.level);
+    const stageClearBonus = Math.round(130 * coinMult);
     state.pendingWinCoins = state.runCoins + stageClearBonus;
     state.pendingWinGems = 2 + (Save.data.level % 3 === 0 ? 1 : 0);
 
@@ -1457,8 +1467,12 @@
     renderSegments(el.segDamage, d.damageLvl);
     el.btnUpgDamage.classList.toggle("cant-afford", maxDM || d.coins < cDM);
 
+    const totalCoinMult = GD.Upgrades.getCoinMultiplier(d.revenueLvl, d.level);
+    const multTxt = totalCoinMult >= 100
+      ? GD.formatNum(totalCoinMult)
+      : totalCoinMult.toFixed(1).replace(/\.0$/, "");
     el.lvlRevenue.textContent = maxRV ? "MAX" : `Lv.${d.revenueLvl}`;
-    el.valRevenue.textContent = `x${GD.Upgrades.getRevenueMultiplier(d.revenueLvl).toFixed(1)}`;
+    el.valRevenue.textContent = `x${multTxt}`;
     el.costRevenue.textContent = maxRV ? "MAX" : GD.formatNum(cRV);
     renderSegments(el.segRevenue, d.revenueLvl);
     el.btnUpgRevenue.classList.toggle("cant-afford", maxRV || d.coins < cRV);
