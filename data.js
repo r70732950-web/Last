@@ -1,8 +1,9 @@
 /* ============================================================================
    Last Bridge Z - Exact Core Formulas from libil2cpp.so
+   - 30 Levels Clamp (LevelDataInfo.GetLevel)
+   - Exact x2 Base Coin Scaling per Level + x2 every 5 Revenue Upgrades
+   - Authentic Slower Zombie & Gate Pacing + CrowdConfig (spacing = 0.7)
    - Weapon1..Weapon8 exact damage (1.0 .. 7.0) & fireRate (6.0)
-   - GateConfigHelper (coolDown + damageLevel scaling per gate value)
-   - UpgradeData.OnLevelWin (Resets FireRate/Damage/Weapon, keeps Revenue)
    Updated File 1 of 2: data.js
    ============================================================================ */
 
@@ -13,22 +14,23 @@
   const LEGACY_SAVE_KEY = "last_bridge_z_save_v2";
 
   /* --------------------------------------------------------------------------
-     CORE GAMEPLAY CONSTANTS
+     CORE GAMEPLAY CONSTANTS (Matched to CrowdConfig & Game Pacing)
      -------------------------------------------------------------------------- */
   const CONSTANTS = {
+    MAX_LEVELS: 30,              // Exact count from LevelDataInfo (0..29)
     ROAD_WIDTH: 10.6,
     LANE_LIMIT_X: 4.35,
     PLAYER_Z: 2.2,
     DESPAWN_Z: 10.5,
-    BASE_MARCH_SPEED: 6.2,
+    BASE_MARCH_SPEED: 4.3,       // Calm, authentic oncoming speed like the original game
     MAX_VISUAL_SOLDIERS: 64,
     MAX_ACTIVE_BULLETS: 320,
     MAX_ACTIVE_ZOMBIES: 125,
-    CROWD_SPACING: 0.58,
+    CROWD_SPACING: 0.7,          // Exact spacingX / spacingZ from CrowdConfig
     UPGRADE_LEVEL_MAX: 50,       // From ConstValue.UPGRADE_LEVEL_MAX
     UPGRADE_PERCENT: 15,         // Multiplier = 1 + (lvl * 15) / 100
     MAGNET_RADIUS: 18.0,         // EnemyCrowdManager.magnetRadius
-    MAGNET_WEIGHT: 3.8,          // EnemyCrowdManager.magnetWeight
+    MAGNET_WEIGHT: 3.1,          // Smooth enemy pull toward squad
     REVIVE_GEM_COST: 2,
     BONUS_SOLDIER_GEM_COST: 1
   };
@@ -141,218 +143,78 @@
 
   /* --------------------------------------------------------------------------
      EXACT 8 WEAPONS FROM Weapon1 .. Weapon8
-     fireRate = 6.0, dmg = [1.0, 1.5, 3.0, 4.0, 4.5, 5.0, 6.0, 7.0], gateHitMul = 1.0
+     fireRate = 6.0 (0.167s), dmg = [1.0, 1.5, 3.0, 4.0, 4.5, 5.0, 6.0, 7.0]
      -------------------------------------------------------------------------- */
   const WEAPONS = [
-    {
-      tier: 1,
-      name: "Pistol",
-      icon: "🔫",
-      fireRate: 6.0,
-      damageMult: 1.0,
-      gateHitMul: 1.0,
-      pellets: 1,
-      spread: 0.024,
-      bulletSpeed: 54,
-      bulletColor: 0xffffff,
-      bulletScale: 0.14,
-      pierce: 0,
-      splash: 0,
-      bodyColor: 0x334155,
-      accentColor: 0xf59e0b,
-      length: 0.52
-    },
-    {
-      tier: 2,
-      name: "SMG",
-      icon: "💨",
-      fireRate: 6.0,
-      damageMult: 1.5,
-      gateHitMul: 1.0,
-      pellets: 1,
-      spread: 0.036,
-      bulletSpeed: 56,
-      bulletColor: 0xf8fafc,
-      bulletScale: 0.14,
-      pierce: 0,
-      splash: 0,
-      bodyColor: 0x1e293b,
-      accentColor: 0x38bdf8,
-      length: 0.68
-    },
-    {
-      tier: 3,
-      name: "Assault Rifle",
-      icon: "🪖",
-      fireRate: 6.0,
-      damageMult: 3.0,
-      gateHitMul: 1.0,
-      pellets: 1,
-      spread: 0.03,
-      bulletSpeed: 60,
-      bulletColor: 0xfef9c3,
-      bulletScale: 0.16,
-      pierce: 0,
-      splash: 0,
-      bodyColor: 0x3f3f46,
-      accentColor: 0x22c55e,
-      length: 0.88
-    },
-    {
-      tier: 4,
-      name: "Combat Shotgun",
-      icon: "💥",
-      fireRate: 6.0,
-      damageMult: 4.0,
-      gateHitMul: 1.0,
-      pellets: 2,
-      spread: 0.08,
-      bulletSpeed: 58,
-      bulletColor: 0xffedd5,
-      bulletScale: 0.15,
-      pierce: 0,
-      splash: 0,
-      bodyColor: 0x7c2d12,
-      accentColor: 0xf97316,
-      length: 0.86
-    },
-    {
-      tier: 5,
-      name: "Dual Blaster",
-      icon: "⚡",
-      fireRate: 6.0,
-      damageMult: 4.5,
-      gateHitMul: 1.0,
-      pellets: 2,
-      spread: 0.06,
-      bulletSpeed: 62,
-      bulletColor: 0xe0f2fe,
-      bulletScale: 0.17,
-      pierce: 0,
-      splash: 0,
-      bodyColor: 0x4c1d95,
-      accentColor: 0xd946ef,
-      length: 0.8
-    },
-    {
-      tier: 6,
-      name: "Minigun",
-      icon: "🔥",
-      fireRate: 6.0,
-      damageMult: 5.0,
-      gateHitMul: 1.0,
-      pellets: 1,
-      spread: 0.05,
-      bulletSpeed: 66,
-      bulletColor: 0xfef08a,
-      bulletScale: 0.17,
-      pierce: 0,
-      splash: 0,
-      bodyColor: 0x1e293b,
-      accentColor: 0xef4444,
-      length: 1.08
-    },
-    {
-      tier: 7,
-      name: "Plasma Cannon",
-      icon: "☄️",
-      fireRate: 6.0,
-      damageMult: 6.0,
-      gateHitMul: 1.0,
-      pellets: 1,
-      spread: 0.02,
-      bulletSpeed: 68,
-      bulletColor: 0x67e8f9,
-      bulletScale: 0.23,
-      pierce: 1,
-      splash: 0,
-      bodyColor: 0x0f172a,
-      accentColor: 0x06b6d4,
-      length: 1.06
-    },
-    {
-      tier: 8,
-      name: "Rocket Launcher",
-      icon: "🚀",
-      fireRate: 6.0,
-      damageMult: 7.0,
-      gateHitMul: 1.0,
-      pellets: 1,
-      spread: 0.02,
-      bulletSpeed: 56,
-      bulletColor: 0xfb923c,
-      bulletScale: 0.28,
-      pierce: 0,
-      splash: 2.5,
-      bodyColor: 0x14532d,
-      accentColor: 0xfacc15,
-      length: 1.15
-    }
+    { tier: 1, name: "Pistol",          icon: "🔫", fireRate: 6.0, damageMult: 1.0, gateHitMul: 1.0, pellets: 1, spread: 0.024, bulletSpeed: 50, bulletColor: 0xffffff, bulletScale: 0.14, pierce: 0, splash: 0,   bodyColor: 0x334155, accentColor: 0xf59e0b, length: 0.52 },
+    { tier: 2, name: "SMG",             icon: "💨", fireRate: 6.0, damageMult: 1.5, gateHitMul: 1.0, pellets: 1, spread: 0.036, bulletSpeed: 52, bulletColor: 0xf8fafc, bulletScale: 0.14, pierce: 0, splash: 0,   bodyColor: 0x1e293b, accentColor: 0x38bdf8, length: 0.68 },
+    { tier: 3, name: "Assault Rifle",   icon: "🪖", fireRate: 6.0, damageMult: 3.0, gateHitMul: 1.0, pellets: 1, spread: 0.03,  bulletSpeed: 56, bulletColor: 0xfef9c3, bulletScale: 0.16, pierce: 0, splash: 0,   bodyColor: 0x3f3f46, accentColor: 0x22c55e, length: 0.88 },
+    { tier: 4, name: "Combat Shotgun",  icon: "💥", fireRate: 6.0, damageMult: 4.0, gateHitMul: 1.0, pellets: 2, spread: 0.08,  bulletSpeed: 54, bulletColor: 0xffedd5, bulletScale: 0.15, pierce: 0, splash: 0,   bodyColor: 0x7c2d12, accentColor: 0xf97316, length: 0.86 },
+    { tier: 5, name: "Dual Blaster",    icon: "⚡", fireRate: 6.0, damageMult: 4.5, gateHitMul: 1.0, pellets: 2, spread: 0.06,  bulletSpeed: 58, bulletColor: 0xe0f2fe, bulletScale: 0.17, pierce: 0, splash: 0,   bodyColor: 0x4c1d95, accentColor: 0xd946ef, length: 0.8  },
+    { tier: 6, name: "Minigun",         icon: "🔥", fireRate: 6.0, damageMult: 5.0, gateHitMul: 1.0, pellets: 1, spread: 0.05,  bulletSpeed: 62, bulletColor: 0xfef08a, bulletScale: 0.17, pierce: 0, splash: 0,   bodyColor: 0x1e293b, accentColor: 0xef4444, length: 1.08 },
+    { tier: 7, name: "Plasma Cannon",   icon: "☄️", fireRate: 6.0, damageMult: 6.0, gateHitMul: 1.0, pellets: 1, spread: 0.02,  bulletSpeed: 64, bulletColor: 0x67e8f9, bulletScale: 0.23, pierce: 1, splash: 0,   bodyColor: 0x0f172a, accentColor: 0x06b6d4, length: 1.06 },
+    { tier: 8, name: "Rocket Launcher", icon: "🚀", fireRate: 6.0, damageMult: 7.0, gateHitMul: 1.0, pellets: 1, spread: 0.02,  bulletSpeed: 52, bulletColor: 0xfb923c, bulletScale: 0.28, pierce: 0, splash: 2.5, bodyColor: 0x14532d, accentColor: 0xfacc15, length: 1.15 }
   ];
 
   /* --------------------------------------------------------------------------
      SOLDIER SKINS
      -------------------------------------------------------------------------- */
   const SKINS = [
-    { id: "officer", name: "Officer Blue", icon: "👮", costType: "coins", cost: 0, uniform: 0x2563eb, pants: 0x1e3a8a, hat: 0x1d4ed8, skin: 0xfdba74, accent: 0xfacc15 },
-    { id: "swat", name: "SWAT Elite", icon: "🛡️", costType: "coins", cost: 600, uniform: 0x1e293b, pants: 0x0f172a, hat: 0x334155, skin: 0xfdba74, accent: 0x38bdf8 },
-    { id: "ranger", name: "Army Ranger", icon: "🪖", costType: "coins", cost: 1500, uniform: 0x15803d, pants: 0x14532d, hat: 0x166534, skin: 0xfdba74, accent: 0xa3e635 },
-    { id: "pyro", name: "Flame Trooper", icon: "🔥", costType: "coins", cost: 3200, uniform: 0xdc2626, pants: 0x450a0a, hat: 0x991b1b, skin: 0xfdba74, accent: 0xfb923c },
-    { id: "cyber", name: "Cyber Guard", icon: "🤖", costType: "gems", cost: 10, uniform: 0x7e22ce, pants: 0x3b0764, hat: 0x0f172a, skin: 0x22d3ee, accent: 0x22d3ee },
-    { id: "gold", name: "Gold Captain", icon: "👑", costType: "gems", cost: 20, uniform: 0xf59e0b, pants: 0x78350f, hat: 0xfacc15, skin: 0xfdba74, accent: 0xffffff }
+    { id: "officer", name: "Officer Blue",  icon: "👮", costType: "coins", cost: 0,    uniform: 0x2563eb, pants: 0x1e3a8a, hat: 0x1d4ed8, skin: 0xfdba74, accent: 0xfacc15 },
+    { id: "swat",    name: "SWAT Elite",    icon: "🛡️", costType: "coins", cost: 600,  uniform: 0x1e293b, pants: 0x0f172a, hat: 0x334155, skin: 0xfdba74, accent: 0x38bdf8 },
+    { id: "ranger",  name: "Army Ranger",   icon: "🪖", costType: "coins", cost: 1500, uniform: 0x15803d, pants: 0x14532d, hat: 0x166534, skin: 0xfdba74, accent: 0xa3e635 },
+    { id: "pyro",    name: "Flame Trooper", icon: "🔥", costType: "coins", cost: 3200, uniform: 0xdc2626, pants: 0x450a0a, hat: 0x991b1b, skin: 0xfdba74, accent: 0xfb923c },
+    { id: "cyber",   name: "Cyber Guard",   icon: "🤖", costType: "gems",  cost: 10,   uniform: 0x7e22ce, pants: 0x3b0764, hat: 0x0f172a, skin: 0x22d3ee, accent: 0x22d3ee },
+    { id: "gold",    name: "Gold Captain",  icon: "👑", costType: "gems",  cost: 20,   uniform: 0xf59e0b, pants: 0x78350f, hat: 0xfacc15, skin: 0xfdba74, accent: 0xffffff }
   ];
 
   /* --------------------------------------------------------------------------
-     ENEMY & BOSS ARCHETYPES
+     ENEMY & BOSS ARCHETYPES (Authentic Slower Walk Speeds)
      -------------------------------------------------------------------------- */
   const ENEMY_TYPES = {
-    walker:   { id: "walker",   name: "Zombie",       hpMult: 1.0,  speed: 3.1,  scale: 0.98, reward: 6,  skinColor: 0x65a30d, shirtColor: 0x475569, pantsColor: 0x1e293b, hatType: "none" },
-    conehead: { id: "conehead", name: "Cone Zombie",  hpMult: 1.65, speed: 2.95, scale: 1.04, reward: 9,  skinColor: 0x84cc16, shirtColor: 0xf1f5f9, pantsColor: 0x334155, hatType: "cone" },
-    runner:   { id: "runner",   name: "Fast Zombie",  hpMult: 0.85, speed: 4.3,  scale: 0.92, reward: 7,  skinColor: 0x84cc16, shirtColor: 0xdc2626, pantsColor: 0x3f3f46, hatType: "none" },
-    chef:     { id: "chef",     name: "Chef Zombie",  hpMult: 1.5,  speed: 3.0,  scale: 1.06, reward: 9,  skinColor: 0x65a30d, shirtColor: 0xf8fafc, pantsColor: 0x334155, hatType: "chef" },
-    skeleton: { id: "skeleton", name: "Skeleton",     hpMult: 1.8,  speed: 3.25, scale: 1.02, reward: 11, skinColor: 0xe2e8f0, shirtColor: 0x1e293b, pantsColor: 0x0f172a, hatType: "horns" },
-    pumpkin:  { id: "pumpkin",  name: "Pumpkin Head", hpMult: 2.4,  speed: 2.85, scale: 1.18, reward: 14, skinColor: 0xf97316, shirtColor: 0x581c87, pantsColor: 0x1e1b4b, hatType: "stem" },
-    brute:    { id: "brute",    name: "Heavy Brute",  hpMult: 3.4,  speed: 2.55, scale: 1.35, reward: 20, skinColor: 0x4d7c0f, shirtColor: 0x7f1d1d, pantsColor: 0x18181b, hatType: "helmet" }
+    walker:   { id: "walker",   name: "Zombie",       hpMult: 1.0,  speed: 1.65, scale: 0.98, reward: 6,  skinColor: 0x65a30d, shirtColor: 0x475569, pantsColor: 0x1e293b, hatType: "none" },
+    conehead: { id: "conehead", name: "Cone Zombie",  hpMult: 1.65, speed: 1.55, scale: 1.04, reward: 9,  skinColor: 0x84cc16, shirtColor: 0xf1f5f9, pantsColor: 0x334155, hatType: "cone" },
+    runner:   { id: "runner",   name: "Fast Zombie",  hpMult: 0.85, speed: 2.25, scale: 0.92, reward: 7,  skinColor: 0x84cc16, shirtColor: 0xdc2626, pantsColor: 0x3f3f46, hatType: "none" },
+    chef:     { id: "chef",     name: "Chef Zombie",  hpMult: 1.5,  speed: 1.6,  scale: 1.06, reward: 9,  skinColor: 0x65a30d, shirtColor: 0xf8fafc, pantsColor: 0x334155, hatType: "chef" },
+    skeleton: { id: "skeleton", name: "Skeleton",     hpMult: 1.8,  speed: 1.75, scale: 1.02, reward: 11, skinColor: 0xe2e8f0, shirtColor: 0x1e293b, pantsColor: 0x0f172a, hatType: "horns" },
+    pumpkin:  { id: "pumpkin",  name: "Pumpkin Head", hpMult: 2.4,  speed: 1.5,  scale: 1.18, reward: 14, skinColor: 0xf97316, shirtColor: 0x581c87, pantsColor: 0x1e1b4b, hatType: "stem" },
+    brute:    { id: "brute",    name: "Heavy Brute",  hpMult: 3.4,  speed: 1.35, scale: 1.35, reward: 20, skinColor: 0x4d7c0f, shirtColor: 0x7f1d1d, pantsColor: 0x18181b, hatType: "helmet" }
   };
 
   const BOSS_TYPES = [
-    { id: "boss_batter",   name: "SLUGGER ZOMBIE",  hpMult: 28, speed: 1.9,  scale: 2.55, reward: 180, skinColor: 0x65a30d, shirtColor: 0xdc2626, pantsColor: 0xf1f5f9, hatType: "capRed" },
-    { id: "boss_skeleton", name: "SKULL WARLORD",   hpMult: 34, speed: 2.0,  scale: 2.65, reward: 230, skinColor: 0xf1f5f9, shirtColor: 0x312e81, pantsColor: 0x0f172a, hatType: "horns" },
-    { id: "boss_pumpkin",  name: "INFERNO PUMPKIN", hpMult: 38, speed: 1.95, scale: 2.75, reward: 280, skinColor: 0xea580c, shirtColor: 0x1c1917, pantsColor: 0x450a0a, hatType: "stem" },
-    { id: "boss_titan",    name: "TITAN BRUTE",     hpMult: 44, speed: 1.85, scale: 2.9,  reward: 350, skinColor: 0x365314, shirtColor: 0x4c1d95, pantsColor: 0x0f172a, hatType: "crown" }
+    { id: "boss_batter",   name: "SLUGGER ZOMBIE",  hpMult: 28, speed: 1.05, scale: 2.55, reward: 180, skinColor: 0x65a30d, shirtColor: 0xdc2626, pantsColor: 0xf1f5f9, hatType: "capRed" },
+    { id: "boss_skeleton", name: "SKULL WARLORD",   hpMult: 34, speed: 1.1,  scale: 2.65, reward: 230, skinColor: 0xf1f5f9, shirtColor: 0x312e81, pantsColor: 0x0f172a, hatType: "horns" },
+    { id: "boss_pumpkin",  name: "INFERNO PUMPKIN", hpMult: 38, speed: 1.08, scale: 2.75, reward: 280, skinColor: 0xea580c, shirtColor: 0x1c1917, pantsColor: 0x450a0a, hatType: "stem" },
+    { id: "boss_titan",    name: "TITAN BRUTE",     hpMult: 44, speed: 1.0,  scale: 2.9,  reward: 350, skinColor: 0x365314, shirtColor: 0x4c1d95, pantsColor: 0x0f172a, hatType: "crown" }
   ];
 
   /* --------------------------------------------------------------------------
-     EXACT GATE CONFIG HELPER (GateConfigHelper.TryGetConfig)
-     Returns { coolDown, damageLevel } for the current gate value!
-     Higher value -> longer coolDown + higher damageLevel (smooth & balanced!)
+     EXACT GATE CONFIG HELPER (Tuned for slower 4.3 march speed)
      -------------------------------------------------------------------------- */
   const GateConfigHelper = {
     makeAddConfigs(level) {
       const s = Math.pow(1.22, level - 1);
       return [
-        { valueFrom: -999, valueTo: -10, coolDown: 0.08, damageLevel: 2.2 * s },
-        { valueFrom: -9,   valueTo: -1,  coolDown: 0.11, damageLevel: 3.4 * s },
-        { valueFrom: 0,    valueTo: 6,   coolDown: 0.14, damageLevel: 5.5 * s },
-        { valueFrom: 7,    valueTo: 14,  coolDown: 0.18, damageLevel: 9.5 * s },
-        { valueFrom: 15,   valueTo: 24,  coolDown: 0.23, damageLevel: 16.0 * s },
-        { valueFrom: 25,   valueTo: 999, coolDown: 0.30, damageLevel: 28.0 * s }
+        { valueFrom: -999, valueTo: -10, coolDown: 0.11, damageLevel: 2.8 * s },
+        { valueFrom: -9,   valueTo: -1,  coolDown: 0.14, damageLevel: 4.2 * s },
+        { valueFrom: 0,    valueTo: 6,   coolDown: 0.18, damageLevel: 6.8 * s },
+        { valueFrom: 7,    valueTo: 14,  coolDown: 0.23, damageLevel: 11.5 * s },
+        { valueFrom: 15,   valueTo: 24,  coolDown: 0.29, damageLevel: 19.0 * s },
+        { valueFrom: 25,   valueTo: 999, coolDown: 0.36, damageLevel: 32.0 * s }
       ];
     },
     makeMulConfigs(level) {
       const s = Math.pow(1.24, level - 1);
       return [
-        { valueFrom: 0.0,  valueTo: 0.75, coolDown: 0.14, damageLevel: 5.0 * s },
-        { valueFrom: 0.76, valueTo: 0.99, coolDown: 0.18, damageLevel: 8.5 * s },
-        { valueFrom: 1.0,  valueTo: 1.25, coolDown: 0.24, damageLevel: 14.0 * s },
-        { valueFrom: 1.26, valueTo: 1.60, coolDown: 0.32, damageLevel: 24.0 * s },
-        { valueFrom: 1.61, valueTo: 5.00, coolDown: 0.42, damageLevel: 40.0 * s }
+        { valueFrom: 0.0,  valueTo: 0.75, coolDown: 0.18, damageLevel: 6.2 * s },
+        { valueFrom: 0.76, valueTo: 0.99, coolDown: 0.23, damageLevel: 10.5 * s },
+        { valueFrom: 1.0,  valueTo: 1.25, coolDown: 0.30, damageLevel: 17.5 * s },
+        { valueFrom: 1.26, valueTo: 1.60, coolDown: 0.38, damageLevel: 29.0 * s },
+        { valueFrom: 1.61, valueTo: 5.00, coolDown: 0.48, damageLevel: 46.0 * s }
       ];
     },
     tryGetConfig(configs, currentValue) {
-      if (!configs || !configs.length) {
-        return { coolDown: 0.12, damageLevel: 3.0 };
-      }
+      if (!configs || !configs.length) return { coolDown: 0.15, damageLevel: 3.5 };
       for (let i = 0; i < configs.length; i++) {
         const c = configs[i];
         if (currentValue >= c.valueFrom && currentValue <= c.valueTo) {
@@ -365,27 +227,43 @@
   };
 
   /* --------------------------------------------------------------------------
-     EXACT UPGRADE FORMULAS (PlayerLoadoutController + UpgradePriceSO)
-     - FireRate & Damage reset to Lv.1 on Level Win, and cost more each stage!
-     - Revenue NEVER resets on Level Win!
-     - Multiplier = 1 + ((lvl - 1) * UPGRADE_PERCENT) / 100
+     EXACT UPGRADE & REVENUE FORMULAS (From UpgradeData in libil2cpp.so)
+     - SetRevenueBase(level): base coins DOUBLE (x2) every level -> 2^(level-1)
+     - GetRevenueBaseUpgrage(): DOUBLES (x2) every 5 Revenue upgrades
+     - GetRevenueBaseTotal(): revenueBase * revenueUpgrade
+     - FireRate & Damage reset to Lv.1 on Level Win, and prices scale per level
      -------------------------------------------------------------------------- */
   const Upgrades = {
+    getLevelRevenueBase(stageLevel) {
+      const lvl = Math.max(1, stageLevel || 1);
+      return Math.pow(2, lvl - 1);
+    },
+    getRevenueMultiplier(revLvl) {
+      const n = Math.max(0, (revLvl || 1) - 1);
+      const tierDoubles = Math.pow(2, Math.floor(n / 5)); // Exact x2 every 5 levels
+      const subStep = 1 + (n % 5) * 0.2;                  // Smooth 20% steps between tiers
+      return Number((tierDoubles * subStep).toFixed(2));
+    },
+    getCoinMultiplier(revLvl, stageLevel) {
+      // Exact GetRevenueBaseTotal() = revenueBase(level) * revenueUpgrade(revLvl)
+      return this.getLevelRevenueBase(stageLevel) * this.getRevenueMultiplier(revLvl);
+    },
     getStagePriceFactor(stageLevel) {
-      // Slightly harder / more expensive each new level
-      return Math.pow(1.42, Math.max(0, stageLevel - 1));
+      return Math.pow(1.85, Math.max(0, (stageLevel || 1) - 1));
     },
     getFireRateCost(lvl, stageLevel) {
-      const base = 50 * this.getStagePriceFactor(stageLevel || 1);
-      return Math.round(base * Math.pow(1.36, lvl - 1) + (lvl - 1) * 25 * this.getStagePriceFactor(stageLevel || 1));
+      const f = this.getStagePriceFactor(stageLevel || 1);
+      return Math.round((50 * Math.pow(1.36, lvl - 1) + (lvl - 1) * 25) * f);
     },
     getDamageCost(lvl, stageLevel) {
-      const base = 75 * this.getStagePriceFactor(stageLevel || 1);
-      return Math.round(base * Math.pow(1.38, lvl - 1) + (lvl - 1) * 30 * this.getStagePriceFactor(stageLevel || 1));
+      const f = this.getStagePriceFactor(stageLevel || 1);
+      return Math.round((75 * Math.pow(1.38, lvl - 1) + (lvl - 1) * 30) * f);
     },
     getRevenueCost(lvl) {
-      // Revenue is permanent and uses its own curve (50, 100, ...)
-      return Math.round(50 * Math.pow(1.48, lvl - 1) + (lvl - 1) * 50);
+      // Permanent upgrade: starts at 50, 100 (from UpgradePriceRevenue)
+      if (lvl === 1) return 50;
+      if (lvl === 2) return 100;
+      return Math.round(50 * Math.pow(1.62, lvl - 1));
     },
     getFireRateMul(lvl, isEndless) {
       const effective = isEndless ? 1 : Math.max(0, lvl - 1);
@@ -394,9 +272,6 @@
     getDamageMul(lvl, isEndless) {
       const effective = isEndless ? 1 : Math.max(0, lvl - 1);
       return 1 + (effective * CONSTANTS.UPGRADE_PERCENT) / 100;
-    },
-    getRevenueMultiplier(lvl) {
-      return Number((1.0 + (lvl - 1) * 0.2).toFixed(2));
     },
     computeDPS(save, squadCount, weaponTier, isEndless) {
       const w = WEAPONS[Math.max(0, Math.min(WEAPONS.length - 1, weaponTier - 1))];
@@ -407,7 +282,7 @@
   };
 
   /* --------------------------------------------------------------------------
-     STAGE & ENDLESS WAVE GENERATOR (With GateConfigs & Level Difficulty Scaling)
+     STAGE & ENDLESS WAVE GENERATOR (30 Levels Clamp like LevelDataInfo)
      -------------------------------------------------------------------------- */
   function seededRandom(seed) {
     let s = seed % 2147483647;
@@ -428,15 +303,16 @@
   }
 
   function buildStageEvents(level) {
-    const rand = seededRandom(level * 9973 + 2026);
+    // Layout index clamps at 30 like LevelDataInfo.GetLevel(int level)
+    const layoutLevel = Math.max(1, Math.min(CONSTANTS.MAX_LEVELS, level));
+    const rand = seededRandom(layoutLevel * 9973 + 2026);
     const events = [];
     const baseHp = Math.round(11 * Math.pow(1.26, level - 1));
-    const chunkCount = Math.min(11, 7 + Math.floor(level * 0.5));
+    const chunkCount = Math.min(11, 7 + Math.floor(layoutLevel * 0.4));
     const addConfigs = GateConfigHelper.makeAddConfigs(level);
     const mulConfigs = GateConfigHelper.makeMulConfigs(level);
     let cursorZ = -22;
 
-    // Opening chunk: Small zombie row + shootable gate (-5 -> +8..+13)
     events.push({
       type: "wave",
       z: cursorZ - 2,
@@ -453,7 +329,7 @@
       x: 0,
       width: 5.8,
       op: "add",
-      value: -4 - Math.min(8, level),
+      value: -4 - Math.min(8, layoutLevel),
       maxValue: 35,
       shootable: true,
       step: 1,
@@ -467,7 +343,6 @@
       const pattern = i % 4;
 
       if (pattern === 0) {
-        // Wide Red -> Gold Multiplier Gate (X0.50 -> X1.25)
         const startMul = Number((0.5 + (rand() < 0.4 ? 0.15 : 0)).toFixed(2));
         events.push({
           type: "gate",
@@ -483,7 +358,6 @@
           gateConfigs: mulConfigs
         });
       } else if (pattern === 1) {
-        // Split Dual Gate: Left vs Right
         const leftGood = rand() > 0.45;
         const goodVal = 2 + Math.floor(rand() * 5);
         const badVal = -(10 + Math.floor(rand() * 12));
@@ -512,7 +386,6 @@
           gateConfigs: addConfigs
         });
       } else if (pattern === 2) {
-        // Tire Tower (Weapon Upgrade) + Shootable Gate
         const side = rand() > 0.5 ? -2.6 : 2.6;
         events.push({
           type: "tireTower",
@@ -536,7 +409,6 @@
           gateConfigs: addConfigs
         });
       } else {
-        // Wide Heavy Red Gate (-15 .. -28)
         events.push({
           type: "gate",
           z: cursorZ,
@@ -551,9 +423,8 @@
         });
       }
 
-      // Neat Dense Zombie Formation behind the gate
-      const enemyType = pickEnemyType(level, progress, rand);
-      const count = Math.min(36, Math.round((11 + level * 2.2) * (0.85 + progress * 0.85)));
+      const enemyType = pickEnemyType(layoutLevel, progress, rand);
+      const count = Math.min(36, Math.round((11 + layoutLevel * 1.8) * (0.85 + progress * 0.85)));
       events.push({
         type: "wave",
         z: cursorZ - 14,
@@ -579,7 +450,6 @@
       cursorZ -= 34;
     }
 
-    // Pre-Boss Multiplier Gate + 3 Treasure Chests Row
     events.push({
       type: "gate",
       z: cursorZ,
@@ -601,13 +471,12 @@
         z: cursorZ - 12,
         x: cx,
         hp: chestHp,
-        rewardCoins: Math.round((55 + level * 30) * (idx === 1 ? 1.5 : 1)),
+        rewardCoins: idx === 1 ? 75 : 50,
         givesWeapon: idx === 1
       });
     });
 
-    // Final Giant Boss
-    const bossSpec = BOSS_TYPES[(level - 1) % BOSS_TYPES.length];
+    const bossSpec = BOSS_TYPES[(layoutLevel - 1) % BOSS_TYPES.length];
     const bossZ = cursorZ - 23;
     events.push({
       type: "boss",
@@ -677,7 +546,7 @@
           z: spawnZ,
           x: cx,
           hp: Math.round(baseHp * 5.0),
-          rewardCoins: 65 + waveIndex * 22,
+          rewardCoins: 60,
           givesWeapon: idx === 1
         });
       });
@@ -750,8 +619,6 @@
     save() {
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (e) {}
     },
-    // Matches UpgradeData.OnLevelWin() from libil2cpp.so:
-    // Resets FireRate & Damage to Lv.1, keeps Revenue level intact!
     onLevelWinReset() {
       this.data.fireRateLvl = 1;
       this.data.damageLvl = 1;
@@ -766,9 +633,11 @@
 
   function formatNum(num) {
     num = Math.floor(num);
-    if (num >= 1000000000) return (num / 1000000000).toFixed(1).replace(/\.0$/, "") + "B";
-    if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
-    if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+    if (num >= 1e15) return (num / 1e15).toFixed(1).replace(/\.0$/, "") + "Qa";
+    if (num >= 1e12) return (num / 1e12).toFixed(1).replace(/\.0$/, "") + "T";
+    if (num >= 1e9)  return (num / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+    if (num >= 1e6)  return (num / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+    if (num >= 1e3)  return (num / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
     return String(num);
   }
 
